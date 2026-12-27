@@ -1,4 +1,4 @@
-import { Base, T, CHARS } from './base.js'; import { MAX_SEATS, HAND, makeDeck, shuffle, sortHand, rank, suit, special, fits, fourTop, source, left, cardsOf, options } from './rules.js'; import { botSwap, botPlay } from './bot.js';
+import { Base, T, CHARS } from './base.js'; import { MAX_SEATS, HAND, makeDeck, shuffle, sortHand, rank, suit, special, worth, fits, fourTop, source, left, cardsOf, options } from './rules.js'; import { botSwap, botPlay } from './bot.js';
 export { CHARS };
 const low = c => { const r = rank(c); return (special(r) ? 20 + r : r) * 4 + suit(c); }; // lägst kort börjar, lika avgörs av färg
 export class Room extends Base {
@@ -6,13 +6,13 @@ export class Room extends Base {
   fresh() { return { hand: [], up: [], down: [], place: 0 }; }
   deal() {
     const d = this.stock = shuffle(makeDeck()); this.pile = []; this.burned = 0; this.shown = null; this.outs = 0; this.laps = 0; this.loser = null; this.free = false; this.passes = 0;
-    for (const s of this.seats) { s.down = d.splice(0, 3); s.up = d.splice(0, 3); s.hand = sortHand(d.splice(0, HAND)); }
+    for (const s of this.seats) { s.down = d.splice(0, 3); s.up = d.splice(0, 3).map(c => [c]); s.hand = sortHand(d.splice(0, HAND)); }
     this.phase = 'deal'; this.push({ k: 'deal' });
     this.later('go', T(3300), () => { this.phase = 'swap'; this.seats.forEach((s, i) => s.bot && this.becameBot(i)); if (!this.solo) { this.deadline = Date.now() + 60000; this.later('turn', T(60000), () => { for (const s of this.seats) s.ready = true; this.begin(); }); } this.push(); });
   }
   // ---- byta mellan handen och de öppna korten, alla samtidigt
-  becameBot(i) { if (this.phase !== 'swap' || this.seats[i].ready) return; this.later('bot' + i, T(1200 + Math.random() * 2600), () => { const s = this.seats[i]; if (this.phase !== 'swap' || s.ready || !s.bot) return; for (const [c, k] of botSwap(s.hand, s.up, this.level)) this.exch(i, c, k); this.isReady(i); }); }
-  exch(i, card, k) { const s = this.seats[i], h = s.hand.indexOf(card); if (this.phase !== 'swap' || s.ready || h < 0 || ![0, 1, 2].includes(k)) return; [s.hand[h], s.up[k]] = [s.up[k], s.hand[h]]; sortHand(s.hand); this.push({ k: 'exch', seat: i, slot: k }); }
+  becameBot(i) { if (this.phase !== 'swap' || this.seats[i].ready) return; this.later('bot' + i, T(1200 + Math.random() * 2600), () => { const s = this.seats[i]; if (this.phase !== 'swap' || s.ready || !s.bot) return; for (const [c, k] of botSwap(s.hand, s.up.map(u => u[0]), this.level)) this.exch(i, c, k); if (this.level !== 'easy') for (let n = 0; n < 9; n++) { const c = s.hand.find(c => worth(c) >= 11 && s.up.some(u => rank(u[0]) === rank(c))); if (c == null) break; this.exch(i, c, s.up.findIndex(u => rank(u[0]) === rank(c))); } this.isReady(i); }); }
+  exch(i, card, k) { const s = this.seats[i], h = s.hand.indexOf(card); if (this.phase !== 'swap' || s.ready || h < 0 || ![0, 1, 2].includes(k)) return; const same = rank(card) === rank(s.up[k][0]); s.hand.splice(h, 1); if (same) s.up[k].push(card); else { s.hand.push(...s.up[k]); s.up[k] = [card]; } sortHand(s.hand); this.push({ k: 'exch', seat: i, slot: k, same }); if (same) this.refill(i); } // samma valör läggs ovanpå och man drar ett nytt, annars byter de plats
   isReady(i) { if (this.phase !== 'swap') return; this.seats[i].ready = true; if (this.seats.every(s => s.ready)) this.begin(); else this.push(); }
   begin() { if (this.phase !== 'swap') return; let b = 0; const m = this.seats.map(s => Math.min(...s.hand.map(low))); m.forEach((v, i) => { if (v < m[b]) b = i; }); this.hush(); this.phase = 'play'; this.push({ k: 'begin', seat: b }); this.later('go', T(1500), () => this.give(b)); }
   // ---- spelet
@@ -34,7 +34,7 @@ export class Room extends Base {
   doPlay(i, cards) {
     const s = this.seats[i], src = source(s); if (!Array.isArray(cards) || !cards.length || src === 'down' || new Set(cards).size !== cards.length) return; const have = cardsOf(s), r = rank(cards[0]);
     if (!cards.every(c => have.includes(c) && rank(c) === r) || !(cards.length <= (this.opts(i)[r] || 0))) return; this.hush(); this.passes = 0; this.free = false;
-    if (src === 'hand') s.hand = s.hand.filter(c => !cards.includes(c)); else s.up = s.up.map(c => cards.includes(c) ? null : c);
+    if (src === 'hand') s.hand = s.hand.filter(c => !cards.includes(c)); else s.up = s.up.map(u => u.filter(c => !cards.includes(c)));
     this.pile.push(...cards); this.push({ k: 'play', seat: i, cards, src }); this.landed(i);
   }
   landed(i) {
@@ -53,7 +53,9 @@ export class Room extends Base {
   }
   stuck(i) { return source(this.seats[i]) !== 'down' && !Object.keys(this.opts(i)).length && this.pile.length > 0; }
   // ---- chansa: ett kort från draghögen, eller ett av de dolda i slutet
-  doChance(i) { if (!this.stuck(i) || !this.stock.length) return; this.show(i, this.stock.pop(), 'stock'); }
+  // man får chansa när inget vanligt kort går, även om man har en 2:a eller 10:a att spara
+  canChance(i) { return !!this.stock.length && !!this.pile.length && source(this.seats[i]) === 'hand' && rank(this.pile.at(-1)) !== 2 && Object.keys(this.opts(i)).every(r => special(+r)); }
+  doChance(i) { if (!this.canChance(i)) return; this.show(i, this.stock.pop(), 'stock'); }
   doDown(i, k) { const s = this.seats[i]; if (source(s) !== 'down' || ![0, 1, 2].includes(k) || s.down[k] == null) return; const c = s.down[k]; s.down[k] = null; this.show(i, c, 'down', k); }
   show(i, c, from, slot) {
     this.hush(); this.passes = 0; const s = this.seats[i], ok = fits(rank(c), this.pile) && (left(s) > 0 || !special(rank(c)));
@@ -69,5 +71,5 @@ export class Room extends Base {
   }
   pub() { return { pile: this.pile, stock: this.stock.length, burned: this.burned, shown: this.shown, loser: this.loser, cards: HAND }; }
   seat(s) { return { up: s.up, down: s.down.map(c => c != null), place: s.place, src: source(s), total: left(s) }; }
-  priv(i) { const me = i === this.turn && this.phase === 'play'; return { opts: me ? this.opts(i) : {}, stuck: me && this.stuck(i) }; }
+  priv(i) { const me = i === this.turn && this.phase === 'play'; return { opts: me ? this.opts(i) : {}, stuck: me && this.stuck(i), chance: me && this.canChance(i) }; }
 }

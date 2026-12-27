@@ -11,6 +11,7 @@ export function botPlay(v, level) {
   // gör klart fyra lika om det går
   const top = v.pile.length ? rank(v.pile.at(-1)) : 0; let same = 0; for (let i = v.pile.length - 1; i >= 0 && rank(v.pile[i]) === top; i--) same++;
   if (o[top] && same + o[top] >= 4) return take(top, 4 - same);
+  const quad = rs.find(r => !special(r) && o[r] >= 4); if (quad && level !== 'easy') return take(quad, 4);
   const plain = rs.filter(r => !special(r)).sort((a, b) => a - b);
   if (!plain.length) { if (o[10] && (!o[2] || v.pile.length > (level === 'hard' ? 4 : 6))) return take(10, 1); return take(o[2] ? 2 : 10, 1); }
   if (level !== 'easy' && v.next <= 3 && Math.random() < .8) { const r = plain.at(-1); return take(r, 1); } // stoppa den som snart är klar

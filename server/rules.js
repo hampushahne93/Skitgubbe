@@ -11,9 +11,10 @@ export const sortHand = h => h.sort((a, b) => worth(a) - worth(b) || suit(a) - s
 export const fits = (r, pile) => !pile.length || special(r) || r >= rank(pile.at(-1));
 export const fourTop = pile => pile.length >= 4 && pile.slice(-4).every(c => rank(c) === rank(pile.at(-1)));
 // Var spelar man ifrån? Handen först, sedan de öppna och sist de dolda
-export const source = s => s.hand.length ? 'hand' : s.up.some(c => c != null) ? 'up' : s.down.some(c => c != null) ? 'down' : null;
-export const left = s => s.hand.length + s.up.filter(c => c != null).length + s.down.filter(c => c != null).length;
-export const cardsOf = s => s.hand.length ? s.hand : s.up.filter(c => c != null);
+// up är tre högar: lika kort får ligga på varandra, upp till fyra
+export const source = s => s.hand.length ? 'hand' : s.up.some(u => u.length) ? 'up' : s.down.some(c => c != null) ? 'down' : null;
+export const left = s => s.hand.length + s.up.flat().length + s.down.filter(c => c != null).length;
+export const cardsOf = s => s.hand.length ? s.hand : s.up.flat();
 // Hur många av varje valör som får läggas nu: { valör: max }. Man får inte gå ut på en 2:a eller 10:a.
 export function options(s, pile, free) {
   const o = {}; if (source(s) === 'down') return o; const n = left(s);

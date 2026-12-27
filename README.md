@@ -19,5 +19,5 @@ Klientkoden ligger i `src/`. Efter en ändring: `npm install --include=dev` och 
 - Typsnitt: Bricolage Grotesque (SIL Open Font License)
 
 ## Regler i den här versionen
-Lägst kort börjar. 2:an går på allt och samma spelare lägger ett kort till. 10:an och fyra lika i rad vänder högen och ger en ny tur. Kan man inte lägga får man chansa med ett kort från draghögen, annars tar man upp högen. Man får inte gå ut på en 2:a eller 10:a. 7:an är ett vanligt kort.
+Före start får lika kort staplas på de öppna, upp till fyra, och man drar nytt. Lägst kort börjar. 2:an går på allt och samma spelare lägger ett kort till. 10:an och fyra lika i rad vänder högen och ger en ny tur. Kan man inte lägga får man chansa med ett kort från draghögen, annars tar man upp högen. Man får också chansa när bara en 2:a eller 10:a går. Man får inte gå ut på en 2:a eller 10:a. 7:an är ett vanligt kort.
 Reglerna finns i `server/rules.js` och `server/room.js`.
